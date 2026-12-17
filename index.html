@@ -24,10 +24,10 @@
 <section id="adminArea" class="hidden">
 <div class="hero" style="margin-top:18px"><div class="eyebrow">ADMINISTRATION CONSOLE</div><div class="row"><div><h1 style="font-size:25px">Examination Dashboard</h1><p>Manajemen ujian dan penilaian mahasiswa</p></div><button class="btn secondary" id="logoutAdmin">Logout</button></div></div>
 <div class="tabs"><button class="tab active" data-tab="adminOverview">Ringkasan</button><button class="tab" data-tab="adminSettings">Pengaturan</button><button class="tab" data-tab="adminKeys">Kunci Jawaban</button><button class="tab" data-tab="adminGrading">Penilaian</button><button class="tab" data-tab="adminResults">Hasil Mahasiswa</button></div>
-<section id="adminOverview" class="card"><h2>Ringkasan Ujian</h2><div class="grid4"><div class="metric"><b id="totalSubmissions">0</b><span>Submission tersimpan di browser ini</span></div><div class="metric"><b>15</b><span>Soal pilihan ganda</span></div><div class="metric"><b>60%</b><span>Bobot pilihan ganda</span></div><div class="metric"><b>40%</b><span>Bobot studi kasus</span></div></div><div class="warning" style="margin-top:14px">Aplikasi HTML tunggal ini menyimpan submission di browser/perangkat yang sama. Data dari perangkat mahasiswa lain tidak otomatis masuk ke dashboard ini. Untuk ujian multi-perangkat diperlukan server/backend.</div></section>
+<section id="adminOverview" class="card"><div class="row"><h2>Ringkasan Ujian</h2><button class="btn gold" id="refreshSheetData">↻ Ambil Data dari Spreadsheet</button></div><p class="muted" id="sheetReadStatus">Data belum disinkronkan dari Google Sheets.</p><div class="grid4"><div class="metric"><b id="totalSubmissions">0</b><span>Submission dari Google Sheets</span></div><div class="metric"><b>15</b><span>Soal pilihan ganda</span></div><div class="metric"><b>60%</b><span>Bobot pilihan ganda</span></div><div class="metric"><b>40%</b><span>Bobot studi kasus</span></div></div><div class="warning" style="margin-top:14px">Dashboard mengambil submission terpusat dari Google Sheets. Klik tombol Ambil Data dari Spreadsheet untuk memperbarui data terbaru.</div></section>
 <section id="adminSettings" class="card hidden"><h2>Pengaturan Ujian</h2><div class="grid2"><div class="field"><label>Durasi ujian (menit)</label><input id="durationSetting" type="number" min="1" max="300" value="90"></div><div class="field"><label>Bobot pilihan ganda (%)</label><input id="weightMc" type="number" min="0" max="100" value="60"></div><div class="field"><label>Bobot studi kasus a–h (%)</label><input id="weightCase" type="number" min="0" max="100" value="32"></div><div class="field"><label>Bobot analisis (i) (%)</label><input id="weightAnalysis" type="number" min="0" max="100" value="8"></div></div><hr class="divider"><h3>Integrasi Google Sheets</h3><p class="muted">Masukkan URL Web App Google Apps Script setelah deployment.</p><div class="field"><label>Apps Script Web App URL</label><input id="sheetApiUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec"></div><div class="row" style="margin-top:12px"><span class="muted" id="sheetStatus">Endpoint ASTRA Tech sudah dikonfigurasi.</span><button class="btn secondary" id="saveSheetUrl">Simpan URL Spreadsheet</button></div><div class="row" style="margin-top:15px"><span class="muted">Total bobot wajib 100%.</span><button class="btn gold" id="saveSettings">Simpan Pengaturan</button></div><p id="settingsMsg" class="muted"></p></section>
 <section id="adminKeys" class="card hidden"><h2>Kunci Jawaban Pilihan Ganda</h2><div class="tablewrap"><table><thead><tr><th>No.</th><th>Kunci</th></tr></thead><tbody id="keyTable"></tbody></table></div><h2 style="margin-top:20px">Referensi Studi Kasus</h2><div class="tablewrap"><table><thead><tr><th>Komponen</th><th>Jawaban referensi</th></tr></thead><tbody id="caseKeyTable"></tbody></table></div></section>
-<section id="adminGrading" class="card hidden"><h2>Penilaian Studi Kasus</h2><p class="muted">Masukkan skor 0–100 untuk bagian a–h dan analisis (i). Penilaian jawaban uraian dilakukan oleh dosen.</p><div id="gradingList"></div></section>
+<section id="adminGrading" class="card hidden"><h2>Penilaian Studi Kasus</h2><p class="muted">Masukkan skor 0–100 untuk bagian a–h dan analisis (i). Penilaian jawaban uraian dilakukan oleh dosen.</p><div id="gradingList"></div><h3 style="margin-top:22px">Rincian Jawaban per Mahasiswa</h3><p class="muted">Pilih mahasiswa pada daftar penilaian untuk melihat jawaban Q01–Q15 dan studi kasus a–i.</p><div id="answerAuditList"></div></section>
 <section id="adminResults" class="card hidden"><div class="row"><h2>Hasil Penilaian Mahasiswa</h2><button class="btn gold" id="exportResults">Ekspor CSV</button></div><div class="tablewrap"><table><thead><tr><th>Nama</th><th>NIM</th><th>PG benar</th><th>PG berbobot</th><th>Kasus berbobot</th><th>Analisis berbobot</th><th>Nilai akhir</th></tr></thead><tbody id="resultsTable"></tbody></table></div></section>
 </section>
 </main><div class="footer">ASTRA TECH • MEMBER OF ASTRA • ACADEMIC EXAMINATION SYSTEM</div>
@@ -38,6 +38,58 @@ const $=id=>document.getElementById(id);
 let duration=Number(localStorage.getItem("at_duration")||90),weights=JSON.parse(localStorage.getItem("at_weights")||'{"mc":60,"case":32,"analysis":8}');
 const DEFAULT_SHEET_API_URL="https://script.google.com/macros/s/AKfycbxhtcFB9ymw4Qbxrx7Zfs_UvAgL6id8qjg3lb71LrgKrRcBNQlQdkF-MfdepUftblPYKQ/exec"; let sheetApiUrl=localStorage.getItem("at_sheet_api_url")||DEFAULT_SHEET_API_URL;
 async function sendToSheet(payload){if(!sheetApiUrl)return {configured:false};try{await fetch(sheetApiUrl,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});return {configured:true,queued:true};}catch(err){return {configured:true,queued:false,error:String(err)}}}
+function readFromSheet(){
+ return new Promise((resolve,reject)=>{
+  if(!sheetApiUrl){reject(new Error("URL Google Apps Script belum diatur."));return;}
+  const cb="atSheetCallback_"+Date.now()+"_"+Math.floor(Math.random()*100000);
+  const script=document.createElement("script");
+  const timer=setTimeout(()=>{cleanup();reject(new Error("Waktu tunggu habis. Periksa deployment Apps Script dan akses Web App."));},20000);
+  function cleanup(){clearTimeout(timer);delete window[cb];if(script.parentNode)script.parentNode.removeChild(script);}
+  window[cb]=(data)=>{cleanup();if(!data||data.ok!==true)reject(new Error(data&&data.error?data.error:"Respons spreadsheet tidak valid."));else resolve(data.submissions||[]);};
+  script.onerror=()=>{cleanup();reject(new Error("Tidak dapat membaca data dari Apps Script. Pastikan deployment sudah diperbarui."));};
+  script.src=sheetApiUrl+"?action=list&callback="+encodeURIComponent(cb)+"&t="+Date.now();
+  document.head.appendChild(script);
+ });
+}
+function normalizeSheetRecord(r){
+ const answers=(r.answers&&typeof r.answers==="object")?r.answers:{};
+ for(let i=0;i<15;i++){const k=String(i);const v=r["Q"+String(i+1).padStart(2,"0")+" Answer"];if((answers[k]===undefined||answers[k]==="")&&v)answers[k]=String(v).toLowerCase();}
+ "abcdefghi".split("").forEach(letter=>{const v=r["Case "+letter+" Answer"];if((answers["case_"+letter]===undefined||answers["case_"+letter]==="")&&v)answers["case_"+letter]=v;});
+ return {
+  submission_id:String(r.submission_id||r["Submission ID"]||""),
+  submitted_at:r.submitted_at||r["Submitted At"]||"",
+  student:r.student||{name:r.Name||r.name||"",nim:r.NIM||r.nim||"",program:r.Program||r.program||"",semester:r.Semester||r.semester||""},
+  duration_seconds:Number(r.duration_seconds||r["Duration Seconds"]||0),
+  auto_submitted:r.auto_submitted===true||String(r["Auto Submitted"]).toLowerCase()==="true",
+  answers,
+  sheet_grades:{case:Number(r["Case Score (a-h)"]||r.case_score||0),analysis:Number(r["Analysis Score (i)"]||r.analysis_score||0)}
+ };
+}
+async function refreshSubmissionsFromSheet(){
+ const status=$("sheetReadStatus"),btn=$("refreshSheetData");
+ if(status)status.textContent="Mengambil data terbaru dari Google Sheets...";
+ if(btn){btn.disabled=true;btn.textContent="Mengambil data...";}
+ try{
+  const rows=await readFromSheet();
+  const remote=rows.map(normalizeSheetRecord).filter(x=>x.submission_id);
+  const byId=new Map(submissions.map(x=>[x.submission_id,x]));
+  remote.forEach(r=>{
+   const local=byId.get(r.submission_id);
+   if(local && (!r.sheet_grades.case&&!r.sheet_grades.analysis) && local.sheet_grades) r.sheet_grades=local.sheet_grades;
+   byId.set(r.submission_id,{...(local||{}),...r,student:{...(local?.student||{}),...(r.student||{})},answers:{...(local?.answers||{}),...(r.answers||{})}});
+   if(r.sheet_grades && (r.sheet_grades.case||r.sheet_grades.analysis)) grades[r.submission_id]={case:r.sheet_grades.case,analysis:r.sheet_grades.analysis};
+  });
+  submissions=Array.from(byId.values());
+  localStorage.setItem("at_submissions",JSON.stringify(submissions));
+  localStorage.setItem("at_grades",JSON.stringify(grades));
+  $("totalSubmissions").textContent=submissions.length;
+  renderGrading();renderResults();
+  if(status)status.textContent="Berhasil mengambil "+remote.length+" submission dari Google Sheets. Diperbarui: "+new Date().toLocaleString("id-ID")+".";
+  return remote.length;
+ }catch(err){if(status)status.textContent="Gagal mengambil data: "+err.message;throw err;}
+ finally{if(btn){btn.disabled=false;btn.textContent="↻ Ambil Data dari Spreadsheet";}}
+}
+
 let remaining=duration*60,current=0,answers={},timerHandle=null,student={},submissions=JSON.parse(localStorage.getItem("at_submissions")||"[]"),grades=JSON.parse(localStorage.getItem("at_grades")||"{}");
 const qs=BANK.questions,caseStudy=BANK.case_study,total=qs.length+1;
 function show(id){["studentHome","examArea","submittedArea","adminLogin","adminArea"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
@@ -55,15 +107,29 @@ async function submitExam(auto=false){if(!auto&&!confirm("Submit ujian sekarang?
 $("startExam").onclick=()=>{student={name:$("studentName").value.trim(),nim:$("studentNim").value.trim(),program:$("studentProgram").value.trim(),semester:$("studentSemester").value.trim()};if(!student.name||!student.nim){alert("Nama dan NIM wajib diisi.");return}if(!confirm("Mulai ujian? Timer akan langsung berjalan."))return;answers={};current=0;remaining=duration*60;$("candidateInfo").textContent=student.name+" • "+student.nim;show("examArea");renderQuestion();startTimer();saveDraft()};
 $("prevQuestion").onclick=()=>{if(current>0){current--;renderQuestion();saveDraft()}};$("nextQuestion").onclick=()=>{if(current<total-1){current++;renderQuestion();saveDraft()}else{current=0;renderQuestion();saveDraft()}};$("submitExam").onclick=()=>submitExam(false);
 $("adminOpen").onclick=()=>{show("adminLogin");$("loginError").textContent=""};$("backStudent").onclick=()=>show("studentHome");
-$("loginAdmin").onclick=()=>{if($("adminUser").value===ADMIN_USER&&$("adminPass").value===ADMIN_PASS){show("adminArea");renderAdmin();$("adminPass").value=""}else $("loginError").textContent="Username atau password tidak sesuai."};
+$("loginAdmin").onclick=()=>{if($("adminUser").value===ADMIN_USER&&$("adminPass").value===ADMIN_PASS){show("adminArea");renderAdmin();$("adminPass").value="";refreshSubmissionsFromSheet().catch(()=>{})}else $("loginError").textContent="Username atau password tidak sesuai."};
 $("adminPass").addEventListener("keydown",e=>{if(e.key==="Enter")$("loginAdmin").click()});$("logoutAdmin").onclick=()=>show("studentHome");
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));["adminOverview","adminSettings","adminKeys","adminGrading","adminResults"].forEach(id=>$(id).classList.toggle("hidden",id!==b.dataset.tab))});
 function renderAdmin(){$("totalSubmissions").textContent=submissions.length;$("durationSetting").value=duration;$("sheetApiUrl").value=sheetApiUrl;$("sheetStatus").textContent=sheetApiUrl?"Endpoint ASTRA Tech terhubung (URL tersimpan pada aplikasi).":"Belum dikonfigurasi.";$("weightMc").value=weights.mc;$("weightCase").value=weights.case;$("weightAnalysis").value=weights.analysis;$("keyTable").innerHTML=qs.map((q,i)=>`<tr><td>${i+1}</td><td><b>${q.answer_key}</b></td></tr>`).join("");let a=caseStudy.answer_reference;$("caseKeyTable").innerHTML=[["Depreciation/jam",a.a_depreciation_per_hour_idr],["Interest, Insurance & Tax/jam",a.b_interest_insurance_tax_per_hour_idr],["Total Owning Cost/jam",a.c_total_owning_cost_per_hour_idr],["Fuel Cost/jam",a.d_fuel_cost_per_hour_idr],["Total Operating Cost/jam",a.d_total_operating_cost_per_hour_idr],["Total Equipment Cost/jam",a.e_total_equipment_cost_per_hour_idr],["Laba operasi/jam",a.f_operating_profit_per_hour_idr],["Laba operasi/tahun",a.g_annual_operating_profit_idr],["ROI sederhana",a.h_simple_roi_percent_per_year+"%/tahun"]].map(r=>`<tr><td>${r[0]}</td><td>${typeof r[1]==="number"? "Rp"+fmt(r[1]):r[1]}</td></tr>`).join("");renderGrading();renderResults()}
+$("refreshSheetData").onclick=()=>refreshSubmissionsFromSheet().catch(err=>alert("Gagal mengambil data spreadsheet: "+err.message));
 $("saveSheetUrl").onclick=()=>{let u=$("sheetApiUrl").value.trim();if(u&&!(u.startsWith("https://script.google.com/macros/s/")&&u.endsWith("/exec"))){alert("Masukkan URL Web App Apps Script yang berakhiran /exec.");return}sheetApiUrl=u;localStorage.setItem("at_sheet_api_url",u);$("sheetStatus").textContent=u?"URL endpoint tersimpan di browser ini.":"URL endpoint dihapus.";alert("URL integrasi tersimpan.")};
 $("saveSettings").onclick=()=>{let d=Number($("durationSetting").value),mc=Number($("weightMc").value),cs=Number($("weightCase").value),an=Number($("weightAnalysis").value);if(!Number.isInteger(d)||d<1||d>300){$("settingsMsg").textContent="Durasi harus 1–300 menit.";return}if(mc+cs+an!==100){$("settingsMsg").textContent="Total bobot harus tepat 100%.";return}duration=d;weights={mc,case:cs,analysis:an};localStorage.setItem("at_duration",d);localStorage.setItem("at_weights",JSON.stringify(weights));$("durationHero").textContent=d+" Menit";$("settingsMsg").textContent="Pengaturan berhasil disimpan.";renderResults()};
 function mcResult(s){let n=0;qs.forEach((q,i)=>{if(String(s.answers[i]||"").toUpperCase()===q.answer_key)n++});return {correct:n,score:n/qs.length*100}}
 function finalResult(s){let m=mcResult(s),g=grades[s.submission_id]||{case:0,analysis:0};return {m,g,final:m.score*weights.mc/100+g.case*weights.case/100+g.analysis*weights.analysis/100}}
-function renderGrading(){$("gradingList").innerHTML=submissions.map(s=>{let g=grades[s.submission_id]||{case:0,analysis:0};return `<div class="resultcard"><b>${s.student.name} • ${s.student.nim}</b><div class="muted">${s.submission_id} · PG benar ${mcResult(s).correct}/15</div><div class="grid2"><div class="field"><label>Studi kasus a–h (0–100)</label><input type="number" min="0" max="100" value="${g.case}" data-sub="${s.submission_id}" data-grade="case"></div><div class="field"><label>Analisis (i) (0–100)</label><input type="number" min="0" max="100" value="${g.analysis}" data-sub="${s.submission_id}" data-grade="analysis"></div></div><button class="btn smallbtn" style="margin-top:8px" onclick="saveGrade('${s.submission_id}')">Simpan penilaian</button></div>`}).join("")||"<p class='muted'>Belum ada submission mahasiswa pada browser ini.</p>"}
+function renderGrading(){
+ $("gradingList").innerHTML=submissions.map(s=>{
+  let g=grades[s.submission_id]||s.sheet_grades||{case:0,analysis:0};
+  const safeId=String(s.submission_id).replace(/'/g,"");
+  return `<div class="resultcard"><div class="row"><div><b>${s.student?.name||"-"} • ${s.student?.nim||"-"}</b><div class="muted">${safeId} · PG benar ${mcResult(s).correct}/15</div></div><button class="btn secondary smallbtn" onclick="showAnswerAudit('${safeId}')">Lihat rincian jawaban</button></div><div class="grid2"><div class="field"><label>Studi kasus a–h (0–100)</label><input type="number" min="0" max="100" value="${g.case||0}" data-sub="${safeId}" data-grade="case"></div><div class="field"><label>Analisis (i) (0–100)</label><input type="number" min="0" max="100" value="${g.analysis||0}" data-sub="${safeId}" data-grade="analysis"></div></div><button class="btn smallbtn" style="margin-top:8px" onclick="saveGrade('${safeId}')">Simpan penilaian</button></div>`;
+ }).join("")||"<p class='muted'>Belum ada submission dari Google Sheets. Klik Ambil Data dari Spreadsheet.</p>";
+}
+window.showAnswerAudit=id=>{
+ const sub=submissions.find(x=>x.submission_id===id);if(!sub)return;
+ const esc=v=>String(v??"").replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));
+ let rows=qs.map((q,i)=>{const val=String(sub.answers?.[String(i)]||"");const option=q.options.find(o=>o.id===val.toLowerCase());return `<tr><td>Q${String(i+1).padStart(2,"0")}</td><td>${esc(val.toUpperCase()||"—")}</td><td>${esc(option?.text||"")}</td></tr>`;}).join("");
+ rows+="abcdefghi".split("").map(l=>`<tr><td>Case ${l}</td><td colspan="2" style="white-space:pre-wrap">${esc(sub.answers?.["case_"+l]||"Belum dijawab")}</td></tr>`).join("");
+ $("answerAuditList").innerHTML=`<div class="resultcard"><b>${esc(sub.student?.name||"-")} • ${esc(sub.student?.nim||"-")}</b><div class="muted">Submission: ${esc(id)} · ${esc(sub.submitted_at||"")}</div><div class="tablewrap"><table><thead><tr><th>Nomor</th><th>Jawaban</th><th>Isi jawaban / opsi</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+};
 window.saveGrade=async id=>{let c=document.querySelector(`[data-sub="${id}"][data-grade="case"]`),a=document.querySelector(`[data-sub="${id}"][data-grade="analysis"]`);let cv=Number(c.value),av=Number(a.value);if(cv<0||cv>100||av<0||av>100){alert("Skor harus antara 0 dan 100.");return}grades[id]={case:cv,analysis:av};localStorage.setItem("at_grades",JSON.stringify(grades));renderResults();let sub=submissions.find(x=>x.submission_id===id);let score=finalResult(sub);if(sheetApiUrl)await sendToSheet({action:"grade",submission_id:id,grades:grades[id],weights,final_score:Number(score.final.toFixed(2))});alert("Penilaian tersimpan di browser"+(sheetApiUrl?" dan permintaan pembaruan dikirim ke Google Sheets.":"."))};
 function renderResults(){$("resultsTable").innerHTML=submissions.map(s=>{let r=finalResult(s);return `<tr><td>${s.student.name}</td><td>${s.student.nim}</td><td>${r.m.correct}/15</td><td>${(r.m.score*weights.mc/100).toFixed(2)}</td><td>${(r.g.case*weights.case/100).toFixed(2)}</td><td>${(r.g.analysis*weights.analysis/100).toFixed(2)}</td><td><b>${r.final.toFixed(2)}</b></td></tr>`}).join("")||"<tr><td colspan='7'>Belum ada data submission.</td></tr>"}
 $("exportResults").onclick=()=>{let rows=[["Nama","NIM","Pilihan ganda benar","PG berbobot","Studi kasus berbobot","Analisis berbobot","Nilai akhir"]];submissions.forEach(s=>{let r=finalResult(s);rows.push([s.student.name,s.student.nim,r.m.correct,(r.m.score*weights.mc/100).toFixed(2),(r.g.case*weights.case/100).toFixed(2),(r.g.analysis*weights.analysis/100).toFixed(2),r.final.toFixed(2)])});let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");let a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="rekap_nilai_astratech.csv";a.click()};
